@@ -1,0 +1,11 @@
+2026-12-12 05:34:16 | INFO     | === INICIO DEL PROCESO DE LIMPIEZA Y CARGA ===
+2026-12-12 05:34:16 | INFO     | Parámetros | Entrada: user_uploaded_files/ttl=63d/user_uploaded/datos_sucios.xlsx | Hoja: Pedidos | Ordenar por: Estado (ASC)
+2026-12-12 05:34:16 | INFO     | Registros iniciales leídos: 1730
+2026-12-12 05:34:16 | INFO     | Valores nulos detectados por columna: {'Cliente': 55, 'Email': 177, 'Ciudad': 87, 'Categoría': 68, 'Cantidad': 104, 'Precio_Unitario': 93, 'Fecha': 72, 'Método_Pago': 120, 'Estado': 52, 'Edad': 198, 'Total': 93}
+2026-12-12 05:34:16 | INFO     | Limpieza de nulos completada: 848 filas eliminadas | Restantes: 882
+2026-12-12 05:34:16 | INFO     | Limpieza de duplicados completada: 81 duplicados exactos y 27 duplicados por ID_Pedido eliminados | Restantes: 774
+2026-12-12 05:34:16 | INFO     | Ordenamiento aplicado por columna 'Estado' (ASC).
+2026-12-12 05:34:17 | INFO     | Excel limpio generado correctamente en: artifacts/file_generation/ttl=63d/output/datos_limpios.xlsx
+2026-12-12 05:34:17 | INFO     | Script SQL generado correctamente en: artifacts/file_generation/ttl=63d/output/insert_pedidos.sql (774 sentencias INSERT)
+2026-12-12 05:34:17 | INFO     | Inserción en BD 'artifacts/file_generation/ttl=63d/intermediate/pedidos.db' (tabla 'pedidos') exitosa: 774 registros procesados | Total actual en tabla: 774
+2026-12-12 05:34:17 | INFO     | === PROCESO FINALIZADO CORRECTAMENTE ===
