@@ -1,18 +1,3 @@
-#!/usr/bin/env python3
-"""
-Automatización de limpieza, ordenamiento y carga a Base de Datos para Excel de Pedidos.
-
-Funcionalidades:
-1. Lectura de archivo Excel (.xlsx) con validación de existencia y estructura.
-2. Normalización básica de texto y eliminación de filas con valores nulos.
-3. Eliminación de duplicados (exactos y por ID_Pedido).
-4. Ordenamiento dinámico por cualquier columna (por defecto: Estado; ej. Categoría, Ciudad).
-5. Exportación de Excel limpio y formateado (.xlsx).
-6. Generación de script SQL (.sql) con CREATE TABLE e INSERT INTO.
-7. Inserción automatizada en base de datos SQLite (.db) con control transaccional.
-8. Registro detallado de eventos (logs) en consola y archivo .log.
-"""
-
 import argparse
 import logging
 import os
@@ -35,6 +20,11 @@ def normalizar_nombre_columna(texto: str) -> str:
         if unicodedata.category(c) != "Mn"
     )
     return texto_sin_tildes.lower().replace(" ", "_")
+
+def agregar_timestamp(ruta_str: str, timestamp: str) -> Path:
+    """Agrega _DDMMAAAA_HHMM antes de la extensión de un archivo."""
+    ruta = Path(ruta_str)
+    return ruta.with_name(f"{ruta.stem}_{timestamp}{ruta.suffix}")
 
 
 def resolver_columna(df: pd.DataFrame, columna_solicitada: str) -> str:
@@ -432,14 +422,20 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    logger = configurar_logger(Path(args.log))
+    timestamp = datetime.now().strftime("%d%m%Y_%H%M")
+
+    ruta_log = agregar_timestamp(args.log, timestamp)
+    ruta_output_excel = agregar_timestamp(args.output_excel, timestamp)
+    ruta_output_sql = agregar_timestamp(args.output_sql, timestamp)
+
+    logger = configurar_logger(ruta_log)
 
     logger.info("=== INICIO DEL PROCESO DE LIMPIEZA Y CARGA ===")
     logger.info(
         f"Parámetros | Entrada: {args.input} | Hoja: {args.hoja} | "
         f"Ordenar por: {args.ordenar_por} ({'DESC' if args.descendente else 'ASC'})"
     )
-
+    
     try:
         ruta_entrada = Path(args.input)
         if not ruta_entrada.exists():
@@ -455,14 +451,14 @@ def main() -> int:
 
         exportar_excel_formateado(
             df=df_limpio,
-            ruta_salida=Path(args.output_excel),
+            ruta_salida=ruta_output_excel,
             nombre_hoja=args.hoja,
             logger=logger,
         )
 
         generar_script_sql(
             df=df_limpio,
-            ruta_sql=Path(args.output_sql),
+            ruta_sql=ruta_output_sql,
             nombre_tabla=args.tabla,
             logger=logger,
         )
