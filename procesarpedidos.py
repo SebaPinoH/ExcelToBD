@@ -1,7 +1,6 @@
 import argparse
 import logging
 import os
-import sqlite3
 import sys
 import unicodedata
 from datetime import datetime
@@ -11,6 +10,7 @@ import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 import pandas as pd
+import pymysql
 
 
 def normalizar_nombre_columna(texto: str) -> str:
@@ -20,6 +20,7 @@ def normalizar_nombre_columna(texto: str) -> str:
         if unicodedata.category(c) != "Mn"
     )
     return texto_sin_tildes.lower().replace(" ", "_")
+
 
 def agregar_timestamp(ruta_str: str, timestamp: str) -> Path:
     """Agrega _DDMMAAAA_HHMM antes de la extensión de un archivo."""
@@ -299,31 +300,46 @@ def generar_script_sql(
 
 def insertar_en_bd(
     df: pd.DataFrame,
-    ruta_db: Path,
+    db_config: dict,
     nombre_tabla: str,
     logger: logging.Logger,
 ) -> int:
-    """Inserta los registros limpios en una base de datos SQLite de forma transaccional."""
-    ruta_db.parent.mkdir(parents=True, exist_ok=True)
+    """Inserta o actualiza los registros limpios en MySQL de forma transaccional."""
     columnas_sql = [normalizar_nombre_columna(col) for col in df.columns]
 
     definiciones = []
+    actualizaciones = []
     for col_orig, col_sql in zip(df.columns, columnas_sql):
         if col_sql == "id_pedido":
-            definiciones.append(f"{col_sql} INTEGER PRIMARY KEY")
-        elif pd.api.types.is_integer_dtype(df[col_orig]):
-            definiciones.append(f"{col_sql} INTEGER NOT NULL")
-        elif pd.api.types.is_float_dtype(df[col_orig]):
-            definiciones.append(f"{col_sql} REAL NOT NULL")
-        elif pd.api.types.is_datetime64_any_dtype(df[col_orig]):
-            definiciones.append(f"{col_sql} TEXT NOT NULL")
+            definiciones.append(f"`{col_sql}` INT PRIMARY KEY")
         else:
-            definiciones.append(f"{col_sql} TEXT NOT NULL")
+            actualizaciones.append(f"`{col_sql}` = VALUES(`{col_sql}`)")
+            if pd.api.types.is_integer_dtype(df[col_orig]):
+                definiciones.append(f"`{col_sql}` INT NOT NULL")
+            elif pd.api.types.is_float_dtype(df[col_orig]):
+                definiciones.append(f"`{col_sql}` DECIMAL(12, 2) NOT NULL")
+            elif pd.api.types.is_datetime64_any_dtype(df[col_orig]):
+                definiciones.append(f"`{col_sql}` DATE NOT NULL")
+            else:
+                definiciones.append(f"`{col_sql}` VARCHAR(255) NOT NULL")
 
-    placeholders = ", ".join(["?"] * len(columnas_sql))
-    cols_str = ", ".join(columnas_sql)
-    sql_create = f"CREATE TABLE IF NOT EXISTS {nombre_tabla} ({', '.join(definiciones)});"
-    sql_insert = f"INSERT OR REPLACE INTO {nombre_tabla} ({cols_str}) VALUES ({placeholders});"
+    cols_str = ", ".join(f"`{c}`" for c in columnas_sql)
+    placeholders = ", ".join(["%s"] * len(columnas_sql))
+    update_clause = ", ".join(actualizaciones)
+
+    sql_create = (
+        f"CREATE TABLE IF NOT EXISTS `{nombre_tabla}` ("
+        f"{', '.join(definiciones)}"
+        f") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;"
+    )
+
+    if actualizaciones:
+        sql_insert = (
+            f"INSERT INTO `{nombre_tabla}` ({cols_str}) VALUES ({placeholders}) "
+            f"ON DUPLICATE KEY UPDATE {update_clause};"
+        )
+    else:
+        sql_insert = f"INSERT IGNORE INTO `{nombre_tabla}` ({cols_str}) VALUES ({placeholders});"
 
     registros = []
     for row in df.itertuples(index=False):
@@ -341,22 +357,31 @@ def insertar_en_bd(
 
     conn = None
     try:
-        conn = sqlite3.connect(str(ruta_db))
-        cursor = conn.cursor()
-        cursor.execute(sql_create)
-        cursor.executemany(sql_insert, registros)
-        conn.commit()
-        cursor.execute(f"SELECT COUNT(*) FROM {nombre_tabla};")
-        total_en_bd = cursor.fetchone()[0]
+        conn = pymysql.connect(
+            host=db_config["host"],
+            port=db_config["port"],
+            user=db_config["user"],
+            password=db_config["password"],
+            database=db_config["database"],
+            charset="utf8mb4",
+            autocommit=False,
+        )
+        with conn.cursor() as cursor:
+            cursor.execute(sql_create)
+            cursor.executemany(sql_insert, registros)
+            conn.commit()
+            cursor.execute(f"SELECT COUNT(*) FROM `{nombre_tabla}`;")
+            total_en_bd = cursor.fetchone()[0]
+
         logger.info(
-            f"Inserción en BD '{ruta_db}' (tabla '{nombre_tabla}') exitosa: "
+            f"Inserción en MySQL '{db_config['database']}.{nombre_tabla}' exitosa: "
             f"{len(registros)} registros procesados | Total actual en tabla: {total_en_bd}"
         )
         return total_en_bd
     except Exception as exc:
         if conn:
             conn.rollback()
-        logger.error(f"Error al insertar en la base de datos: {exc}")
+        logger.error(f"Error al insertar en MySQL: {exc}")
         raise
     finally:
         if conn:
@@ -397,11 +422,11 @@ def parse_args() -> argparse.Namespace:
         default="insert_pedidos.sql",
         help="Ruta del script SQL de salida",
     )
-    parser.add_argument(
-        "--db",
-        default="pedidos.db",
-        help="Ruta de la base de datos SQLite para insertar automáticamente",
-    )
+    parser.add_argument("--db-host", default="localhost", help="Host de MySQL")
+    parser.add_argument("--db-port", type=int, default=3306, help="Puerto de MySQL")
+    parser.add_argument("--db-user", default="root", help="Usuario de MySQL")
+    parser.add_argument("--db-password", default="Admin1234", help="Contraseña de MySQL")
+    parser.add_argument("--db-name", default="ExcelToBD", help="Nombre de la base de datos en MySQL")
     parser.add_argument(
         "--tabla",
         default="pedidos",
@@ -415,7 +440,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--sin-ejecutar-bd",
         action="store_true",
-        help="Si se indica, solo genera el script .sql sin ejecutar el INSERT en SQLite",
+        help="Si se indica, solo genera el script .sql sin ejecutar el INSERT en MySQL",
     )
     return parser.parse_args()
 
@@ -435,7 +460,7 @@ def main() -> int:
         f"Parámetros | Entrada: {args.input} | Hoja: {args.hoja} | "
         f"Ordenar por: {args.ordenar_por} ({'DESC' if args.descendente else 'ASC'})"
     )
-    
+
     try:
         ruta_entrada = Path(args.input)
         if not ruta_entrada.exists():
@@ -464,9 +489,16 @@ def main() -> int:
         )
 
         if not args.sin_ejecutar_bd:
+            db_config = {
+                "host": args.db_host,
+                "port": args.db_port,
+                "user": args.db_user,
+                "password": args.db_password,
+                "database": args.db_name,
+            }
             insertar_en_bd(
                 df=df_limpio,
-                ruta_db=Path(args.db),
+                db_config=db_config,
                 nombre_tabla=args.tabla,
                 logger=logger,
             )
