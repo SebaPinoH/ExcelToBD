@@ -1,7 +1,6 @@
 Archivo en CSV automatizar e Insertar DB
 
 Friday, 11 December 2026
-23:51
 
 Mandaran un archivo Excel y/o CSV en cual este estara:
 	• Sin Formato
@@ -18,3 +17,7 @@ Se pide:
 		a. Crear un Logs informativo cuando se limpia excel 
 		b. crea el script y este indique si se creo correcto o incorrecto
 Proceso de insertar en BD, informe cuando falle en algun punto o si creo correctamente.
+
+
+Como Ejecutar: 
+	Simplemente es solo ejecutar, ya que el archivo de salida, no se piza, ya que se agrego una extension _timestmap() y tener un registro de cada archivo ejecutado
