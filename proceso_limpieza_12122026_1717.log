@@ -1,0 +1,11 @@
+2026-12-12 17:17:29 | INFO     | === INICIO DEL PROCESO DE LIMPIEZA Y CARGA ===
+2026-12-12 17:17:29 | INFO     | Parámetros | Entrada: datos_sucios.xlsx | Hoja: Pedidos | Ordenar por: Estado (ASC)
+2026-12-12 17:17:29 | INFO     | Registros iniciales leídos: 1730
+2026-12-12 17:17:29 | INFO     | Valores nulos detectados por columna: {'Cliente': 55, 'Email': 177, 'Ciudad': 87, 'Categoría': 68, 'Cantidad': 104, 'Precio_Unitario': 93, 'Fecha': 72, 'Método_Pago': 120, 'Estado': 52, 'Edad': 198, 'Total': 93}
+2026-12-12 17:17:29 | INFO     | Limpieza de nulos completada: 848 filas eliminadas | Restantes: 882
+2026-12-12 17:17:29 | INFO     | Limpieza de duplicados completada: 81 duplicados exactos y 27 duplicados por ID_Pedido eliminados | Restantes: 774
+2026-12-12 17:17:29 | INFO     | Ordenamiento aplicado por columna 'Estado' (ASC).
+2026-12-12 17:17:29 | INFO     | Excel limpio generado correctamente en: datos_limpios_12122026_1717.xlsx
+2026-12-12 17:17:29 | INFO     | Script SQL generado correctamente en: insert_pedidos_12122026_1717.sql (774 sentencias INSERT)
+2026-12-12 17:17:29 | INFO     | Inserción en BD 'pedidos.db' (tabla 'pedidos') exitosa: 774 registros procesados | Total actual en tabla: 774
+2026-12-12 17:17:29 | INFO     | === PROCESO FINALIZADO CORRECTAMENTE ===
